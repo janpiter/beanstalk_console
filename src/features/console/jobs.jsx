@@ -1,7 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { useResource } from '../../lib/api.js';
 import { sampleDestinations } from '../../lib/sample-destinations.js';
-import { actionLocation, ActionLink, Alert, Divider, empty, Item, locationFor, Menu, nameOf, neutral, queueURL, Skeleton, states, success, textLink } from '../../components/console-ui.jsx';
+import { actionLocation, ActionLink, Alert, Divider, Item, locationFor, Menu, nameOf, neutral, queueURL, Skeleton, states, success, textLink } from '../../components/console-ui.jsx';
 import { Icon } from '../../components/icon.jsx';
 import { FullPayload, PayloadEditor, PayloadViewer } from '../../components/payload.jsx';
 
@@ -116,10 +116,10 @@ function JobCard({ state, job, count, server, tube, onAction, onCopy, settings }
         {state !== 'ready' && <Item onClick={() => onAction({ type: 'kickJob', job })}>Kick this job</Item>}
       </Menu>}
     </div>
-    {!job ? <div className="row"><div className="col text-center">
-      <img src={empty} className="img-fluid pt-2 opacity-25" alt="" width="200" />
-      <h6 className="text-body-secondary m-0 pb-3">{Number(count) > 0 ? 'No job available to preview' : `No ${state} jobs`}</h6>
-    </div></div> : <div className="row show-grid">
+    {!job ? <div className="console-empty-state tube-status-compact console-inset rounded-3">
+      <Icon name="tube" />
+      <p className="mb-0 small text-body-secondary">{Number(count) > 0 ? 'No job available to preview' : `No ${state} jobs`}</p>
+    </div> : <div className="row show-grid">
       <div className="col-12"><span className="visually-hidden">Next {state} job</span><JobMetadata job={job} /></div>
       <div className="col-sm-12 mt-2"><div className="row g-2">
         <div className="col-12"><small className="text-body-tertiary fs-11px fw-semibold"><Icon name="jobData" /> Job Data{job.encoding === 'base64' && ' (Base64)'}</small></div>
@@ -190,7 +190,43 @@ export function TubeQueueActions({ stats, server, tube, run, children }) {
   </footer>;
 }
 
+export function TubeLoadState({ server, tube, listFilter, error, retry }) {
+  const back = <a className="btn btn-sm queue-back-link" aria-label="Back to tube list"
+    href={actionLocation(server, undefined, undefined, { filter: listFilter })}>
+    <Icon name="back" /> Tube list
+  </a>;
+
+  if (error === 'Tube no longer exists') return <section className="queue-panel console-empty-state mt-4" aria-labelledby="tube-load-title">
+    <Icon name="tube" />
+    <h2 id="tube-load-title" className="h6 mb-1">Tube not found</h2>
+    <p className="tube-status-name font-monospace small fw-semibold mb-1">{tube}</p>
+    <p className="small text-body-secondary mb-3">
+      This tube may have disappeared after its last job was removed.
+    </p>
+    {back}
+  </section>;
+
+  return <section className="queue-panel mt-4" aria-labelledby="tube-load-title">
+    <header className="queue-panel-header queue-tube-header">
+      {back}
+      <h2 id="tube-load-title" className="queue-panel-title">{tube}</h2>
+    </header>
+    <div className="queue-panel-tools">
+      <div className="tube-load-error text-danger-emphasis" role="alert">Couldn’t load tube. {error}</div>
+      <button type="button" className={neutral} onClick={retry}>Retry</button>
+    </div>
+  </section>;
+}
+
 export function TubeJobs({ detail, server, tube, onAction, onCopy, settings }) {
+  const empty = ['reserved', ...states].every(state => Number(detail.stats['current-jobs-' + state]) === 0) &&
+    states.every(state => !detail.jobs[state]);
+  if (empty) return <section className="queue-panel console-empty-state mt-3 mb-5" aria-labelledby="tube-empty-title">
+    <div className="position-absolute">{states.map(state => <span id={'current-jobs-' + state} key={state} />)}</div>
+    <Icon name="tube" />
+    <h2 id="tube-empty-title" className="h6 mb-1">No jobs in this tube</h2>
+    <p className="small text-body-secondary mb-0">Jobs will appear here when they’re added to this tube.</p>
+  </section>;
   return <>
     <section className="jobsShowcase"><div className="row mt-3 mb-5 pb-5"><div className="col"><div className="row g-2 mt-0">
       {states.map(state => <JobCard key={state} count={detail.stats['current-jobs-' + state] ?? ''}
@@ -238,12 +274,12 @@ export function Samples({ resource, servers, onAction }) {
           {query ? visible.length + ' of ' : ''}{samples.length} {samples.length === 1 ? 'sample' : 'samples'}
         </span>
       </div>}
-      {!samples.length && <div className="sample-empty">
+      {!samples.length && <div className="console-empty-state">
         <Icon name="listChecks" />
         <h2 className="h6 mb-1">No saved samples yet</h2>
         <p className="text-body-secondary small mb-0">Create a sample here or save a job from a tube.</p>
       </div>}
-      {samples.length > 0 && !visible.length && <div className="sample-empty">
+      {samples.length > 0 && !visible.length && <div className="console-empty-state">
         <Icon name="search" />
         <h2 className="h6 mb-1">No matching samples</h2>
         <button type="button" className="btn btn-link btn-sm" onClick={() => setFilter('')}>Clear filter</button>

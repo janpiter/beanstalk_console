@@ -8,7 +8,7 @@ import { Icon } from '../../components/icon.jsx';
 import { NavigationPicker, serverPickerOption } from '../../components/navigation-picker.jsx';
 import { Toaster } from '../../components/sonner.jsx';
 import { ActionDialog, CopyPayloadDialog, defaultSettings } from './actions.jsx';
-import { BulkControls, SampleEditor, Samples, SearchResults, TubeJobAddActions, TubeJobs, TubeJobsSkeleton, TubeQueueActions } from './jobs.jsx';
+import { BulkControls, SampleEditor, Samples, SearchResults, TubeJobAddActions, TubeJobs, TubeJobsSkeleton, TubeLoadState, TubeQueueActions } from './jobs.jsx';
 import { endpoint, request, useResource } from '../../lib/api.js';
 import { copyText } from '../../lib/clipboard.js';
 import { sampleDestinations } from '../../lib/sample-destinations.js';
@@ -803,7 +803,8 @@ export default function Console({ appearance, onSignOut }) {
               : detail.data ? <TubeJobs key={server.id + ':' + tube} detail={detail.data}
                 {...{ server, tube, onAction: startDialog, onCopy: copy, settings }} />
                 : <TubeJobsSkeleton />}
-          </> : detail.error && <div className="mt-3"><p>{`Tube "${tube}" not found or it is empty`}</p><a href={locationFor(server)}>&lt;&lt; back</a></div>}
+          </> : detail.error && <TubeLoadState server={server || { endpoint: serverKey }} tube={tube} listFilter={listFilter}
+            error={detail.error} retry={reload} />}
       </div>
     </div>
     {scrolled && <div className="scroll-top position-fixed bottom-0 end-0 me-4 mb-3 pe-3" title="Scroll to top">

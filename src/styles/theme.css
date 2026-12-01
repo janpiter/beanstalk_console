@@ -574,12 +574,12 @@ body {
   .sample-table > :not(caption) > * > * { padding-inline: .45rem; }
 }
 
-.sample-empty {
+.console-empty-state {
   padding: 3rem 1rem;
   text-align: center;
 }
 
-.sample-empty > .console-icon {
+.console-empty-state > .console-icon {
   margin-bottom: .75rem;
   font-size: 1.75rem;
   color: var(--bs-secondary-color);

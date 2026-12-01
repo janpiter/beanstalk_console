@@ -6,6 +6,12 @@
   background: var(--bs-body-bg);
 }
 
+.tube-status-name,
+.tube-load-error { overflow-wrap: anywhere; }
+
+.tube-status-compact { padding: .75rem 1rem 1rem; }
+.tube-status-compact > .console-icon { margin-bottom: .375rem; font-size: 1.25rem; }
+
 .queue-panel-header,
 .queue-panel-tools {
   display: flex;
