@@ -26,6 +26,7 @@ function settingsFromCookies() {
 const autoRefreshParam = 'auto_refresh';
 const autoRefreshPreference = 'auto-refresh';
 const autoRefreshInterval = 500;
+const updateCheckInterval = 6 * 60 * 60 * 1000;
 
 function readAutoRefresh(params) {
   const value = params.get(autoRefreshParam)?.toLowerCase();
@@ -193,7 +194,7 @@ function TubeJobSearch({ server, tube, query, state, limit, listFilter, onSearch
   </form>;
 }
 
-function Navigation({ servers, server, tubes, tube, tubeList, listFilter, loadingServers, loadingTubes, serversError, tubesError, samplesPage, onAction, refresh, changeRefresh, onColumns, appearance, onSignOut }) {
+function Navigation({ servers, server, tubes, tube, tubeList, listFilter, loadingServers, loadingTubes, serversError, tubesError, samplesPage, onAction, refresh, changeRefresh, onColumns, appearance, onSignOut, release }) {
   const [expanded, setExpanded] = useState(false);
   const availableServers = server && !servers.some(item => item.id === server.id) ? [...servers, server] : servers;
   const serverOptions = [{ id: '', label: 'All servers', href: './?' }, ...availableServers.map(item => ({
@@ -205,6 +206,7 @@ function Navigation({ servers, server, tubes, tube, tubeList, listFilter, loadin
   const tubeOptions = [{ id: '', label: 'All tubes', href: locationFor(server) }, ...tubeNames.map(name => ({
     id: name, label: name, href: actionLocation(server, name, undefined, { filter: listFilter }),
   }))];
+  const update = release?.update;
   return <nav className={'navbar navbar-expand-lg sticky-top bg-body rounded-3 mx-3' + (tubeList ? ' navbar-with-tube-filter rounded-bottom-0' : '')} aria-label="Main navigation">
     <div className={'container-fluid' + (tubeList ? ' px-3' : '')}>
       <a className="navbar-brand" href="./?"><img src={logo} alt="" width="22" height="22" className="rounded-circle mb-1" />{' '}<span>Beanstalk Console</span></a>
@@ -218,9 +220,10 @@ function Navigation({ servers, server, tubes, tube, tubeList, listFilter, loadin
         </ul>
         <div className="console-header-actions">
           <div className="console-header-controls" role="group" aria-label="Console controls">
-            <Menu button="btn btn-sm console-settings-button" end title="Settings" label={<>
+            <Menu button="btn btn-sm console-settings-button" end title={update ? 'Settings, update available' : 'Settings'} label={<>
               <Icon name="settings" weight="regular" />
               <span>Settings</span>
+              {update && <span className="console-update-dot" aria-hidden="true" />}
               <Icon name="caretDown" className="console-settings-caret" />
             </>}>
               {!samplesPage && <Item onClick={onColumns}><Icon name="listChecks" weight="regular" /> Filter columns</Item>}
@@ -232,6 +235,18 @@ function Navigation({ servers, server, tubes, tube, tubeList, listFilter, loadin
                 <Icon name="caretRight" />
               </Item>
               <Divider />
+              {update && <>
+                <Item newTab href={update.releaseUrl}>
+                  <Icon name="update" className="console-update-icon" weight="regular" />
+                  <span className="console-update-label">
+                    <strong>Update available</strong>
+                    <small>Installed v{release.currentVersion}</small>
+                  </span>
+                  <span className="console-update-version">v{update.version}</span>
+                  <Icon name="externalLink" weight="regular" />
+                </Item>
+                <Divider />
+              </>}
               <Item newTab href="https://github.com/beanstalkd/beanstalkd">Beanstalk (github) <Icon name="externalLink" /></Item>
               <Item newTab href="https://github.com/beanstalkd/beanstalkd/blob/master/doc/protocol.txt">Protocol Specification <Icon name="externalLink" /></Item>
               {onSignOut && <><Divider /><SignOutAction onSignOut={onSignOut} /></>}
@@ -272,6 +287,7 @@ export default function Console({ appearance, onSignOut }) {
   const currentURL = useRef(pageURL);
   const pageVersion = useRef(0);
   const dialogFocus = useRef(null);
+  const { data: release } = useResource(endpoint('update'), 0, updateCheckInterval);
   const serversResource = useResource(endpoint('servers'), revision);
   const servers = serversResource.data?.servers || [];
   const listedServer = servers.find(item => [item.id, item.endpoint, 'beanstalk://' + item.endpoint].includes(serverKey));
@@ -766,7 +782,7 @@ export default function Console({ appearance, onSignOut }) {
     <div className="container-fluid">
     <Navigation {...{ servers, server, tubes, tube, tubeList, listFilter, loadingServers, loadingTubes, samplesPage, onAction: startDialog, refresh, changeRefresh }}
         serversError={serversResource.error} tubesError={overview.error}
-        appearance={appearance} onSignOut={onSignOut}
+        appearance={appearance} onSignOut={onSignOut} release={release}
         onColumns={() => startDialog({ type: 'columns', tubeColumns: Boolean(server), fields: server ? tubeFields : serverFields, visible: server ? visibleTubeFields : visibleServerFields })} />
       <div className="mx-3">
         {serversResource.error && <Alert error message={serversResource.error} />}

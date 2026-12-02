@@ -1,5 +1,5 @@
 import {
-  ArrowBendUpRightIcon, ArrowClockwiseIcon, ArrowLeftIcon, ArrowSquareOutIcon,
+  ArrowBendUpRightIcon, ArrowCircleUpIcon, ArrowClockwiseIcon, ArrowLeftIcon, ArrowSquareOutIcon,
   CaretDoubleUpIcon, CaretDownIcon, CaretRightIcon, CaretUpIcon, CheckIcon, ClockIcon, ClockCounterClockwiseIcon,
   CompassIcon, CopyIcon, DotsThreeIcon, FastForwardIcon, FileTextIcon, FlameIcon, GearSixIcon, HardDriveIcon, InfoIcon, KeyIcon,
   ListIcon, ListChecksIcon, MagnifyingGlassIcon, MonitorIcon, MoonIcon, PauseIcon, PencilSimpleIcon, PlayIcon, PlusIcon,
@@ -21,6 +21,7 @@ const icons = {
   caretRight: CaretRightIcon,
   signOut: SignOutIcon,
   externalLink: ArrowSquareOutIcon,
+  update: ArrowCircleUpIcon,
   refresh: ArrowClockwiseIcon,
   scrollUp: CaretUpIcon,
   edit: PencilSimpleIcon,

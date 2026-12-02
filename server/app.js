@@ -9,6 +9,7 @@ import { legacyActions } from './legacy.js';
 import { consoleAuth } from './auth.js';
 import { applyTubeAction, jobView, searchJobs, states } from './operations.js';
 import { clearJobsInBatches, createDeletionQueue } from './clear-jobs.js';
+import { createUpdateChecker } from './updates.js';
 
 const idPattern = /^[1-9][0-9]{0,19}(?![\s\S])/;
 const directEndpointPattern = /^(?:beanstalk:\/\/)?(?:\[[a-f0-9:.]+\]|[a-z0-9._-]+):[0-9]{1,5}$/i;
@@ -88,6 +89,7 @@ function decodeCookies(request) {
 export function createApp(env = process.env) {
   const app = express();
   const api = express.Router();
+  const checkForUpdate = createUpdateChecker();
   const enqueueJobBatch = createDeletionQueue();
   const jobBatches = new Map();
   const configured = new Map();
@@ -262,6 +264,9 @@ export function createApp(env = process.env) {
     next();
   });
   api.use(express.json({ limit: '32mb' }));
+  api.get('/update', async (_request, response) => {
+    response.json(await checkForUpdate());
+  });
   api.get('/servers', async (request, response) => {
     response.json({ servers: (await serversFor(request)).map(publicServer), personalEnabled: canManage(request) });
   });
