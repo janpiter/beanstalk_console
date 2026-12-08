@@ -376,8 +376,9 @@ export function createApp(env = process.env) {
   api.delete('/servers/:serverId/jobs/:id', queueRoute((request, queue) => changeJob(request, queue, 'delete', 'DELETED')));
   api.post('/servers/:serverId/jobs/:id/kick', queueRoute((request, queue) => changeJob(request, queue, 'kick-job', 'KICKED')));
   function startJobBatch(action, request, response) {
-    const { tubes, targets, limit, batched = false, state: deletionState = 'ready' } = request.body || {};
+    const { tubes, targets, limit, batched = false, state: deletionState = 'ready', destination } = request.body || {};
     const state = action === 'kick' ? 'buried' : deletionState;
+    if (action === 'move' && (!['ready', 'delayed', 'buried'].includes(state) || typeof destination !== 'string')) fail(400, 'Invalid move destination or state');
     let useBatches = batched;
     let entries;
     let target;
@@ -391,6 +392,7 @@ export function createApp(env = process.env) {
     } else {
       const names = selectedTubes(tubes);
       if (typeof batched !== 'boolean' || (batched && names.length !== 1)) fail(400, 'Invalid deletion mode');
+      if (action === 'move' && names.includes(tubeName(destination))) fail(400, 'Choose a different destination tube');
       target = integer(limit, 1000, 1, batched ? Number.MAX_SAFE_INTEGER : 1000);
       entries = names.map(tube => ({ tube }));
     }
@@ -407,14 +409,14 @@ export function createApp(env = process.env) {
       const runBatch = limit => {
         const previous = entry.affected;
         return runTubeAction(server, entry.tube, action, {
-          state, limit, onProgress: count => { entry.affected = previous + count; },
+          state, limit, destination, onProgress: count => { entry.affected = previous + count; },
         });
       };
       const task = enqueueJobBatch(server.id, entry.tube, async () => {
         entry.status = 'running';
         if (!useBatches) return runBatch(entryTarget);
         const result = await clearJobsInBatches(entryTarget, runBatch, affected => { entry.affected = affected; },
-          action === 'kick' ? 'kicking' : 'deleting');
+          action === 'kick' ? 'kicking' : action === 'clear' ? 'deleting' : 'moving');
         return {
           affected: result.deleted,
           error: result.error,
@@ -436,7 +438,7 @@ export function createApp(env = process.env) {
     response.status(202).json(operation);
   }
 
-  for (const [route, action, label] of [['deletions', 'clear', 'Deletion'], ['kicks', 'kick', 'Kick']]) {
+  for (const [route, action, label] of [['deletions', 'clear', 'Deletion'], ['kicks', 'kick', 'Kick'], ['moves', 'move', 'Move']]) {
     const path = '/servers/:serverId/' + route;
     api.post(path, (request, response) => startJobBatch(action, request, response));
     api.get(path + '/:id', (request, response) => {

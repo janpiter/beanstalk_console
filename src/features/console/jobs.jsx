@@ -112,7 +112,7 @@ function JobCard({ state, job, count, server, tube, onAction, onCopy, settings }
       </div>
       {job && <Menu button="btn btn-default btn-sm border-0 console-icon-button" title={'More ' + state + ' job actions'} label={<Icon name="more" className="fs-5" />} end>
         <Item onClick={() => onAction({ type: 'bulk', action: 'clear', state, tubes: [tube], clearCount: count })}>Delete all {state} jobs</Item>
-        <Item onClick={() => onAction({ type: 'bulk', action: 'move', state, tubes: [tube] })}>Move all {state} to ..</Item>
+        <Item onClick={() => onAction({ type: 'bulk', action: 'move', state, tubes: [tube], ...(state === 'buried' && { moveCount: count }) })}>Move all {state} to ..</Item>
         {state !== 'ready' && <Item onClick={() => onAction({ type: 'kickJob', job })}>Kick this job</Item>}
       </Menu>}
     </div>

@@ -72,11 +72,11 @@ function notifyTubeResults(operation, results) {
   });
 }
 
-function jobBatchProgress(operation, kicking) {
+function jobBatchProgress(operation, verb) {
   return <TubeResultList>
     {operation.tubes.map(({ tube, status, affected, stopped, error, target = operation.target }) => <TubeResultItem key={tube} tube={tube}>
       {status === 'skipped' ? 'Already queued or running · skipped' : <>
-        <span className="console-tube-result-count">{affected.toLocaleString()} / {target.toLocaleString()} {kicking ? 'kicked' : 'deleted'}</span>
+        <span className="console-tube-result-count">{affected.toLocaleString()} / {target.toLocaleString()} {verb}</span>
         {status === 'queued' && ' · Queued'}
         {status === 'failed' && (' · ' + (error || 'Stopped at timeout'))}
         {status === 'done' && (stopped === 'limit' ? ' · Limit reached' : ' · No more matching jobs')}
@@ -494,7 +494,8 @@ export default function Console({ appearance, onSignOut }) {
       pause: { type: 'bulk', action: count === 0 ? 'resume' : 'pause', tubes: [tube], options: { seconds: count > 0 ? count : undefined } },
       delete: { type: 'bulk', action: 'clear', tubes: [tube], state, options: { limit: 1 } },
       deleteAll: { type: 'bulk', action: 'clear', tubes: [tube], state, ...(tube && { clearCount }) },
-      moveJobsTo: { type: 'bulk', action: params.get('destState') === 'buried' ? 'bury' : 'move', tubes: [tube], state, destination: params.get('destTube') },
+      moveJobsTo: { type: 'bulk', action: params.get('destState') === 'buried' ? 'bury' : 'move', tubes: [tube], state, destination: params.get('destTube'),
+        ...(state === 'buried' && stats && { moveCount: stats['current-jobs-buried'] ?? 0 }) },
     };
     openedLegacyAction.current = true;
     if (aliases[action]) startDialog({ ...aliases[action], legacyURL: true });
@@ -547,35 +548,36 @@ export default function Console({ appearance, onSignOut }) {
     return results;
   }
 
-  async function runJobBatch(names, { state, limit = 1000, batched = false, targets } = {}) {
+  async function runJobBatch(names, { state, limit = 1000, batched = false, targets, action = 'clear', destination } = {}) {
     if (names.length === 0 || names.length > 50) {
       setError('Select 1–50 tubes');
       return;
     }
 
     const targetServer = dialog.server || server;
-    const kicking = dialog.action === 'kick';
-    const route = kicking ? 'kicks' : 'deletions';
+    const kicking = action === 'kick';
+    const verb = kicking ? 'kicked' : action === 'move' ? 'moved' : 'deleted';
+    const route = action === 'move' ? 'moves' : kicking ? 'kicks' : 'deletions';
     closeDialog();
     const version = pageVersion.current;
-    const toastId = toast.loading(kicking ? 'Starting job kick…' : 'Starting job deletion…', {
+    const toastId = toast.loading(action === 'move' ? 'Starting job move…' : kicking ? 'Starting job kick…' : 'Starting job deletion…', {
       description: names.length === 1 ? names[0] : names.length + ' selected tubes',
     });
     let operation;
     try {
       operation = await request(queueURL(targetServer, route), {
-        method: 'POST', data: targets ? { targets, state } : { tubes: names, state, limit, batched },
+        method: 'POST', data: targets ? { targets, state, destination } : { tubes: names, state, limit, batched, destination },
       });
       while (operation.tubes.some(entry => entry.status === 'queued' || entry.status === 'running')) {
-        toast.loading(kicking ? 'Kicking jobs…' : 'Deleting jobs…', { id: toastId, description: jobBatchProgress(operation, kicking) });
+        toast.loading(action === 'move' ? 'Moving jobs…' : kicking ? 'Kicking jobs…' : 'Deleting jobs…', { id: toastId, description: jobBatchProgress(operation, verb) });
         await new Promise(resolve => setTimeout(resolve, 750));
         operation = await request(queueURL(targetServer, route, operation.id));
       }
       const failed = operation.tubes.some(entry => entry.status === 'failed');
       const limited = operation.tubes.some(entry => entry.status === 'skipped' || (!targets && !batched && entry.stopped === 'limit'));
       const notify = failed ? toast.error : limited ? toast.warning : toast.success;
-      notify(kicking ? 'Kick results' : 'Job deletion results', { id: toastId, description: jobBatchProgress(operation, kicking) });
-      if (!kicking && tube && pageVersion.current === version && operation.tubes.some(entry => entry.tube === tube && entry.status === 'done')) {
+      notify(action === 'move' ? 'Job move results' : kicking ? 'Kick results' : 'Job deletion results', { id: toastId, description: jobBatchProgress(operation, verb) });
+      if (action === 'clear' && tube && pageVersion.current === version && operation.tubes.some(entry => entry.tube === tube && entry.status === 'done')) {
         const latest = await request(queueURL(targetServer, 'tubes', tube)).catch(() => null);
         if (pageVersion.current === version && (latest ? ['ready', 'reserved', 'delayed', 'buried'].every(
           name => !Number(latest.stats['current-jobs-' + name]),
@@ -742,6 +744,16 @@ export default function Console({ appearance, onSignOut }) {
             setError('Choose a destination tube.');
             return;
           }
+          if (operation === 'move' && dialog.state === 'buried' && dialog.moveCount !== undefined) {
+            const requested = Number(get('moveCount'));
+            if (!Number.isSafeInteger(requested) || requested < 1 || requested > Number(dialog.moveCount)) {
+              setError(`Enter a limit from 1 to ${Number(dialog.moveCount).toLocaleString()}.`);
+              return;
+            }
+            await runJobBatch(dialog.tubes, { action: 'move', state: 'buried', limit: requested, destination, batched: true });
+            if (pageVersion.current === version) navigate(locationFor(server, destination), { replace: dialog.legacyURL });
+            return;
+          }
           const result = await bulkRequest(operation, dialog.tubes, {
             state: dialog.state || 'ready', destination, ...dialog.options,
           }, version);
@@ -795,8 +807,9 @@ export default function Console({ appearance, onSignOut }) {
           : !serverKey ? (serversResource.data || loadingServers) && <ServerSummary {...{ servers, fields: visibleServerFields, revision, interval: polling, onAction: startDialog, personalEnabled: serversResource.data?.personalEnabled }} loading={loadingServers} />
           : tubeList ? <>
             <div className="col-12 px-3 pb-3 bg-body rounded-3 rounded-top-0 tube-filter-bar">
-              <ClearableSearch className="form-control form-control-sm input-sm search-query shadow-none" id="searchTubes" name="searchTubes" placeholder="Search tubes"
-                aria-label="Search tubes" clearLabel="Clear tube filter" value={filter} onValueChange={filterTubes} />
+              <ClearableSearch className="form-control form-control-sm input-sm search-query shadow-none" id="searchTubes" name="searchTubes"
+                placeholder="Search tubes (regex supported)" aria-label="Search tubes" aria-description="Regular expressions are supported."
+                clearLabel="Clear tube filter" value={filter} onValueChange={filterTubes} />
               <div id="tubeCountInfo" className="form-text text-body-secondary mt-2" aria-live="polite">{loadingTubes ? 'Loading tubes…' : overview.data && (filter ? `${filtered.length} of ${tubes.length} tubes match · ${tubes.length} total tubes` : `${tubes.length} total tubes`)}</div>
             </div>
             <TubeTable tubes={filtered} fields={visibleTubeFields} server={server} listFilter={listFilter} selected={selected} onSelect={select} previous={overview.previousData?.tubes} loading={loadingTubes}

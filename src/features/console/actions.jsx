@@ -110,6 +110,8 @@ function MoveJobFields({ action, tubes, mode, setMode }) {
 
   return <div className="console-preference-form">
     <JobSource tube={action.tubes[0]} />
+    {action.moveCount !== undefined && <Field type="number" name="moveCount" label="Maximum buried jobs to move" defaultValue={action.moveCount}
+      fieldClassName="" min="1" max={Number(action.moveCount)} step="1" required />}
     <fieldset className="console-job-destination">
       <legend>Destination</legend>
       <div className="console-job-destination-options">
